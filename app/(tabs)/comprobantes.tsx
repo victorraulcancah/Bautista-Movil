@@ -29,10 +29,8 @@ export default function ComprobantesScreen() {
   const [showFilters, setShowFilters] = useState(false);
   const [selectedComprobante, setSelectedComprobante] = useState<any>(null);
   const [showPdfModal, setShowPdfModal] = useState(false);
-  const [pdfUrl, setPdfUrl] = useState<string>('');
   const [showNotaModal, setShowNotaModal] = useState(false);
   const [notaTipo, setNotaTipo] = useState<NotaTipo>(null);
-  const [notaLoading, setNotaLoading] = useState(false);
 
   const { filteredData, comprobantesBase, notasCredito, notasDebito, hasActiveFilters } =
     useComprobanteFilters(comprobantes, activeTab, search, tipoFilter, estadoFilter);
@@ -43,25 +41,9 @@ export default function ComprobantesScreen() {
     setSearch('');
   };
 
-  const handleVerPDF = async (comprobante: any) => {
-    try {
-      setSelectedComprobante(comprobante);
-      const response = await fetch(`${API_BASE_URL}/comprobantes/${comprobante.id}/pdf-token`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/json',
-        },
-      });
-
-      const data = await response.json();
-      const url = `${API_BASE_URL.replace('/api', '')}/comprobantes/${comprobante.id}/pdf?token=${data.token}`;
-      setPdfUrl(url);
-      setShowPdfModal(true);
-    } catch (error) {
-      console.error('Error generando PDF:', error);
-      alert('Error al abrir el comprobante');
-    }
+  const handleVerPDF = (comprobante: any) => {
+    setSelectedComprobante(comprobante);
+    setShowPdfModal(true);
   };
 
   const handleNotaCredito = (comprobante: any) => {
@@ -76,11 +58,10 @@ export default function ComprobantesScreen() {
     setShowNotaModal(true);
   };
 
-  const handleNotaSubmit = async (data: { motivo: string; monto: string; tipoNota: string }) => {
+  const handleNotaSubmit = async (data: { motivo: string; motivoTexto: string; monto: string; tipoNota: string }) => {
     if (!selectedComprobante || !notaTipo || !token) return;
 
     try {
-      setNotaLoading(true);
       const endpoint = notaTipo === 'credito' ? '/comprobantes/nota-credito' : '/comprobantes/nota-debito';
 
       const payload = {
@@ -126,8 +107,6 @@ export default function ComprobantesScreen() {
     } catch (error) {
       console.error('Error creando nota:', error);
       Alert.alert('Error', error instanceof Error ? error.message : 'Error al crear la nota');
-    } finally {
-      setNotaLoading(false);
     }
   };
 
@@ -250,7 +229,7 @@ export default function ComprobantesScreen() {
         visible={showPdfModal}
         onClose={() => setShowPdfModal(false)}
         comprobante={selectedComprobante}
-        pdfUrl={pdfUrl}
+        token={token}
       />
 
       <NotaModal
