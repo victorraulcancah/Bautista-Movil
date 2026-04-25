@@ -7,6 +7,13 @@ export interface Branding {
 }
 
 const FALLBACK: Branding = { logo: null, background: null, nombre: 'Sistema Educativo' };
+const STORAGE_BASE = API_BASE_URL.replace('/api', '/storage/');
+
+function toAbsoluteUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (path.startsWith('http')) return path;
+  return `${STORAGE_BASE}${path}`;
+}
 
 function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   return Promise.race([
@@ -21,7 +28,12 @@ export async function getBranding(): Promise<Branding> {
   try {
     const response = await fetchWithTimeout(`${API_BASE_URL}/branding`, 10000);
     if (!response.ok) return FALLBACK;
-    return await response.json();
+    const data = await response.json();
+    return {
+      ...data,
+      logo: toAbsoluteUrl(data.logo),
+      background: toAbsoluteUrl(data.background),
+    };
   } catch {
     return FALLBACK;
   }

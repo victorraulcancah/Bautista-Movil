@@ -1,7 +1,6 @@
 import '../global.css';
 
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useRouter, useSegments, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -32,19 +31,20 @@ function RootNavigator() {
     }
   }, [user, isLoading, segments, splashDone]);
 
+  if (!splashDone) {
+    return <SplashAnimation onFinish={() => setSplashDone(true)} />;
+  }
+
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <View style={{ flex: 1 }}>
-        <Stack>
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="pagadores" options={{ headerShown: false }} />
-          <Stack.Screen name="emitir-factura" options={{ headerShown: false }} />
-          <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-        </Stack>
-        <StatusBar style="auto" />
-        {!splashDone && <SplashAnimation onFinish={() => setSplashDone(true)} />}
-      </View>
+      <Stack>
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="pagadores" options={{ headerShown: false }} />
+        <Stack.Screen name="emitir-factura" options={{ headerShown: false }} />
+        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+      </Stack>
+      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }
