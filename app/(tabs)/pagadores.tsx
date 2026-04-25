@@ -1,117 +1,113 @@
-import { useState, useEffect } from 'react';
-import { View, Text, FlatList, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useAuth } from '@/context/auth-context';
-import { API_BASE_URL } from '@/constants/api';
-import { ScreenHeader } from '@/components/ui/screen-header';
-import { SearchInput } from '@/components/ui/search-input';
-import { LoadingView } from '@/components/ui/loading-view';
-import { EmptyView } from '@/components/ui/empty-view';
+import { Ionicons } from '@expo/vector-icons';
 
-interface Pagador {
-  id_contacto: number;
-  id_usuario: number;
-  estu_id: number;
-  numero_doc: string;
-  nombres: string;
-  apellidos: string;
-  telefono_1: string;
-  mensualidad: string;
-}
+import { AppScreen } from '@/components/ui/AppScreen';
+import { SearchBar } from '@/components/ui/SearchBar';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { pagoService, type Pagador } from '@/services/pago.service';
 
 export default function PagadoresScreen() {
-  const { token } = useAuth();
   const router = useRouter();
   const [pagadores, setPagadores] = useState<Pagador[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch]       = useState('');
+  const [loading, setLoading]     = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchPagadores();
-  }, []);
-
-  const fetchPagadores = async () => {
+  const cargar = useCallback(async (q: string) => {
     try {
-      setLoading(true);
-      const response = await fetch(`${API_BASE_URL}/pagos/pagadores`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/json',
-        },
-      });
-      const data = await response.json();
-      setPagadores(data.data || []);
-    } catch (error) {
-      console.error('Error fetching pagadores:', error);
+      const res = await pagoService.listarPagadores(q);
+      setPagadores(res.data);
+    } catch {
+      setPagadores([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
-  const filteredPagadores = pagadores.filter(p =>
-    `${p.nombres} ${p.apellidos} ${p.numero_doc}`.toLowerCase().includes(search.toLowerCase())
-  );
+  useEffect(() => { cargar(''); }, []);
 
-  const renderPagador = ({ item }: { item: Pagador }) => (
-    <Pressable
-      className="bg-white rounded-2xl p-4 mb-3 shadow-sm active:opacity-70 active:scale-[0.98]"
-      onPress={() => router.push(`/pagador/${item.id_contacto}` as any)}
-    >
-      <View className="flex-row items-center gap-3 mb-3">
-        <View className="w-12 h-12 rounded-full bg-[#2563A8] items-center justify-center">
-          <Ionicons name="person" size={24} color="#fff" />
-        </View>
-        <View className="flex-1">
-          <Text className="text-base font-bold text-gray-900 mb-1">
-            {item.nombres} {item.apellidos}
-          </Text>
-          <Text className="text-sm text-gray-600 mb-0.5">DNI: {item.numero_doc}</Text>
-          {item.telefono_1 && (
-            <View className="flex-row items-center gap-1">
-              <Ionicons name="call-outline" size={12} color="#999" />
-              <Text className="text-xs text-gray-500">{item.telefono_1}</Text>
-            </View>
-          )}
-        </View>
-        <Ionicons name="chevron-forward" size={20} color="#2563A8" />
-      </View>
-      
-      {item.mensualidad && (
-        <View className="flex-row justify-between items-center pt-3 border-t border-gray-100">
-          <Text className="text-sm text-gray-600">Mensualidad:</Text>
-          <Text className="text-base font-bold text-green-600">
-            S/ {Number(item.mensualidad).toFixed(2)}
-          </Text>
-        </View>
-      )}
-    </Pressable>
-  );
+  useEffect(() => {
+    const t = setTimeout(() => cargar(search), 400);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const onRefresh = () => { setRefreshing(true); cargar(search); };
+
+  const goToFactura = (item: Pagador) =>
+    router.push({
+      pathname: '/emitir-factura' as any,
+      params: {
+        contactoId: String(item.id_contacto),
+        estuId:     String(item.estu_id),
+        nombre:     `${item.nombres} ${item.apellidos}`,
+        numDoc:     item.numero_doc,
+      },
+    });
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50">
-      <ScreenHeader title="Listado de Pagadores" showBack={false} />
-      
-      <SearchInput
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Buscar pagador..."
-      />
+    <AppScreen title="Seleccionar Pagador" onBack loading={loading}>
+      <SearchBar value={search} onChangeText={setSearch} placeholder="Buscar por nombre o DNI..." />
 
-      {loading ? (
-        <LoadingView message="Cargando pagadores..." />
-      ) : (
-        <FlatList
-          data={filteredPagadores}
-          renderItem={renderPagador}
-          keyExtractor={(item) => item.id_contacto.toString()}
-          contentContainerStyle={{ padding: 16 }}
-          ListEmptyComponent={
-            <EmptyView icon="people-outline" message="No se encontraron pagadores" />
-          }
-        />
+      <FlatList
+        data={pagadores}
+        keyExtractor={(item) => item.id_contacto.toString()}
+        contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 24, gap: 8 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#2563EB']} />}
+        ListEmptyComponent={
+          !loading ? <EmptyState icon="people-outline" title="Sin resultados" description="No se encontraron pagadores." /> : null
+        }
+        renderItem={({ item }) => <PagadorCard item={item} onPress={() => goToFactura(item)} />}
+      />
+    </AppScreen>
+  );
+}
+
+function PagadorCard({ item, onPress }: { item: Pagador; onPress: () => void }) {
+  const initials = `${item.nombres.charAt(0)}${item.apellidos.charAt(0)}`;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      className="flex-row items-center bg-white rounded-2xl p-3.5 gap-3 border border-gray-100 active:opacity-70">
+
+      {/* Avatar */}
+      <View className="w-11 h-11 rounded-full bg-blue-100 items-center justify-center">
+        <Text className="text-base font-bold text-primary-700">{initials}</Text>
+      </View>
+
+      {/* Info */}
+      <View className="flex-1 gap-1">
+        <Text className="text-sm font-semibold text-gray-800">{item.nombres} {item.apellidos}</Text>
+        <View className="flex-row items-center gap-3">
+          <View className="flex-row items-center gap-1">
+            <Ionicons name="card-outline" size={12} color="#9CA3AF" />
+            <Text className="text-xs text-gray-400">{item.numero_doc}</Text>
+          </View>
+          {item.telefono_1 ? (
+            <View className="flex-row items-center gap-1">
+              <Ionicons name="call-outline" size={12} color="#9CA3AF" />
+              <Text className="text-xs text-gray-400">{item.telefono_1}</Text>
+            </View>
+          ) : null}
+        </View>
+        {item.mensualidad ? (
+          <Text className="text-xs text-gray-500">
+            Mensualidad: <Text className="font-semibold text-primary-600">S/ {Number(item.mensualidad).toFixed(2)}</Text>
+          </Text>
+        ) : null}
+      </View>
+
+      {/* Badge pagos pendientes */}
+      {item.pagos_count > 0 && (
+        <View className="bg-red-100 rounded-full px-2 py-0.5">
+          <Text className="text-xs font-bold text-red-600">{item.pagos_count}</Text>
+        </View>
       )}
-    </SafeAreaView>
+
+      <Ionicons name="chevron-forward" size={18} color="#D1D5DB" />
+    </Pressable>
   );
 }
